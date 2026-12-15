@@ -2,6 +2,11 @@ import { inflateSync, strFromU8 } from 'fflate';
 import { feature } from 'topojson-client';
 import { geoPath } from 'd3-geo';
 import { createMap } from './map3d.js';
+import { createNotebook } from './notebook.js';
+
+// the page exactly as it was opened, before this script changes anything. "Save a copy with your
+// notes" writes it back out with the notes filled in.
+const PRISTINE = document.documentElement.cloneNode(true);
 
 // ------------------------------------------------------------------------------------------------
 // data
@@ -35,8 +40,32 @@ const stateName = (p) => (p === 'DC' ? 'D.C.' : DATA.states[p]?.name ?? p);
 const repByCode = {};
 for (const r of ROSTER.reps) for (const t of r.territories) repByCode[t] = r;
 const repOf = (code) => repByCode[code] || null;
+const repById = {};
+for (const r of ROSTER.reps) repById[r.id] = r;
 const titleOf = (r) => r.title || 'Sales Rep';
 const lastName = (r) => r.name.split(' ').slice(-1)[0];
+const firstName = (r) => r.name.split(' ')[0];
+
+// notebook: the boss's own notes, builders and favorites (see notebook.js) ------------------------
+function browserStore() {
+  try {
+    const s = window.localStorage;
+    s.setItem('nbs-atlas:probe', '1');
+    s.removeItem('nbs-atlas:probe');
+    return s;
+  } catch { return null; }
+}
+function embeddedNotes() {
+  try { return JSON.parse($('#notes-data')?.textContent || 'null'); } catch { return null; }
+}
+const NB_KEY = 'nbs-atlas:notebook:v1';
+const NB = createNotebook({ key: NB_KEY, storage: browserStore(), embedded: embeddedNotes() });
+const repMeta = (rep) => ({ name: rep.name, code: rep.territories[0] });
+const isFav = (rep) => !!rep && NB.rep(rep.id).fav;
+const buildersOf = (rep) => NB.buildersIn(rep.territories);
+const favReps = () => ROSTER.reps.filter((r) => NB.rep(r.id).fav).sort((a, b) => lastName(a).localeCompare(lastName(b)));
+const favBuilders = () => NB.allBuilders().filter((b) => b.fav && repOf(b.code));
+const builderName = (b) => b.name.trim() || 'Unnamed builder';
 
 const app = $('#app');
 const view = () => app.dataset.view;
@@ -46,6 +75,25 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const fmt = (n) => n.toLocaleString('en-US');
 const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 const telHref = (p) => `tel:+1${p.replace(/\D/g, '').slice(-10)}`;
+// a number typed by hand: any format, maybe with an extension ("614-555-0100 x23" dials 23 after a pause)
+function telLink(p) {
+  const [, main = '', ext = ''] = String(p).match(/^(.*?)(?:\s*(?:x|ext\.?|extension|#)\s*(\d+))?\s*$/i) || [];
+  const d = main.replace(/\D/g, '');
+  if (d.length < 3) return '';
+  const num = d.length === 10 ? `+1${d}` : d.length === 11 && d[0] === '1' ? `+${d}` : d;
+  return `tel:${num}${ext ? `,${ext}` : ''}`;
+}
+function firstLine(s, max = 90) {
+  const line = String(s).split('\n').map((l) => l.trim()).find(Boolean) || '';
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+}
+function editedText(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return `Edited today, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  return `Edited ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) })}`;
+}
 function listText(items) {
   if (items.length <= 1) return items[0] || '';
   if (items.length === 2) return `${items[0]} and ${items[1]}`;
@@ -63,6 +111,7 @@ function face(rep, code) {
   return `<span class="mono">${code === 'OPEN' ? '—' : esc(code)}</span>`;
 }
 const nameOf = (code) => (code === 'OPEN' ? 'Open territory' : repOf(code).name);
+const STAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.29 5.85 6.27.37-4.85 3.99 1.58 6.07L12 16.5l-5.29 3.38 1.58-6.07-4.85-3.99 6.27-.37z"/></svg>';
 
 // counties ---------------------------------------------------------------------------------------
 const path = geoPath();
@@ -164,6 +213,7 @@ const S = {
   panel: null,        // 'district' | 'state' | 'directory'
   fromDirectory: false,
   preview: null,      // district previewed from the search list
+  dirTab: 'all',      // managers panel: 'all' | 'favorites'
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -237,7 +287,7 @@ for (const code of REAL) {
   el.className = 'pin';
   el.innerHTML = `<span class="pin-line"></span><span class="pin-dot"></span>
     <button class="pin-in" type="button" aria-label="${esc(`${rep.name}, district ${code}`)}">
-      <span class="pin-pop"><span class="pin-face">${face(rep, code)}</span></span>
+      <span class="pin-pop"><span class="pin-face">${face(rep, code)}</span><span class="pin-star" aria-hidden="true">${STAR_SVG}</span></span>
       <span class="pin-name">${esc(rep.name)}</span>
     </button>`;
   pinsEl.appendChild(el);
@@ -252,6 +302,25 @@ for (const code of REAL) {
 function paintTones() {
   for (const code of REAL) pins[code].el.style.setProperty('--c', toneOf(code));
   for (const b of $$('.crew-face')) b.style.setProperty('--c', toneOf(b.dataset.t));
+}
+// favorites show on the map pins, the face rail and the toolbar count
+let favKey = '';
+function paintFavs() {
+  for (const code of REAL) {
+    const rep = repOf(code);
+    const fav = isFav(rep);
+    pins[code].el.classList.toggle('fav', fav);
+    pins[code].btn.setAttribute('aria-label', `${rep.name}, district ${code}${fav ? ', favorite' : ''}`);
+  }
+  const reps = favReps();
+  const key = reps.map((r) => r.id).join(',');
+  if (key !== favKey) { favKey = key; buildCrew(); paintTones(); }
+  const n = reps.length + favBuilders().length;
+  const countEl = $('#favCount');
+  countEl.hidden = n === 0;
+  countEl.textContent = String(n);
+  $('#favBtn').setAttribute('aria-label', n ? `Favorites, ${n}` : 'Favorites');
+  cardKey = '';
 }
 
 let pinSize = 32;
@@ -448,9 +517,15 @@ function cardHTML(code, county) {
     return `<div class="hc-top"><div class="hc-face" style="--c:${tone}"><span class="mono">—</span></div><div><div class="hc-name">Open territory</div><div class="hc-role">No rep is listed here</div></div></div>${where}<div class="hc-foot"><span>Click for Nucor's contact page</span></div>`;
   }
   const rep = repOf(code);
-  return `<div class="hc-top"><div class="hc-face" style="--c:${tone}">${face(rep, code)}</div><div><div class="hc-name">${esc(rep.name)}</div><div class="hc-role">${esc(titleOf(rep))}</div></div></div>
+  const mine = NB.rep(rep.id);
+  const nB = buildersOf(rep).length;
+  const line = firstLine(mine.note, 70);
+  const notes = line || nB
+    ? `<div class="hc-notes">${line ? `<span class="hc-note">${ICON.note}<span>${esc(line)}</span></span>` : '<span></span>'}${nB ? `<span class="hc-nb">${nB} ${nB === 1 ? 'builder' : 'builders'}</span>` : ''}</div>`
+    : '';
+  return `<div class="hc-top"><div class="hc-face" style="--c:${tone}">${face(rep, code)}</div><div><div class="hc-name">${esc(rep.name)}${mine.fav ? `<span class="hc-star" title="Favorite">${STAR_SVG}</span>` : ''}</div><div class="hc-role">${esc(titleOf(rep))}</div></div></div>
     ${where}
-    <div class="hc-foot"><b>${esc(rep.phone)}</b><span class="tag" style="--c:${tone}">${code}</span></div>`;
+    <div class="hc-foot"><b>${esc(rep.phone)}</b><span class="tag" style="--c:${tone}">${code}</span></div>${notes}`;
 }
 function showCardFor(code, county, anchorEl) {
   if (!finePointer) return;
@@ -525,11 +600,14 @@ function openPanel(kind) {
   drawer.classList.add('open');
   drawer.setAttribute('aria-hidden', 'false');
   app.classList.add('drawer-open');
-  $('#directoryBtn').setAttribute('aria-pressed', String(kind === 'directory'));
+  $('#directoryBtn').setAttribute('aria-pressed', String(kind === 'directory' && S.dirTab === 'all'));
+  $('#favBtn').setAttribute('aria-pressed', String(kind === 'directory' && S.dirTab === 'favorites'));
   backBtn.hidden = !(kind !== 'directory' && S.fromDirectory);
+  $('span', backBtn).textContent = S.dirTab === 'favorites' ? 'Favorites' : 'All managers';
   applyInsets();
 }
 function closePanel({ keepCamera = false } = {}) {
+  flushEdits();
   S.panel = null;
   S.sel = null;
   S.selState = null;
@@ -538,6 +616,7 @@ function closePanel({ keepCamera = false } = {}) {
   drawer.setAttribute('aria-hidden', 'true');
   app.classList.remove('drawer-open');
   $('#directoryBtn').setAttribute('aria-pressed', 'false');
+  $('#favBtn').setAttribute('aria-pressed', 'false');
   map?.setSelected(null);
   map?.setHighlighted([]);
   map?.showState(null);
@@ -557,9 +636,25 @@ const ICON = {
   card: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16c.5-1.6 1.7-2.4 3.2-2.4s2.7.8 3.2 2.4M14.5 10h4M14.5 13.5h3"/></svg>',
   out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 4.5H19.5V10.5M19.5 4.5l-9 9M17 13.5v5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 4 18.5v-10A1.5 1.5 0 0 1 5.5 7h5"/></svg>',
   sheet: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M4 9h16M4 14.5h16M10 9v11.5"/></svg>',
+  star: STAR_SVG,
+  note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h8L19 8v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M14 3.5V8h5M8.5 12.5h7M8.5 16h4.5"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>',
+  building: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-9.2L12 5.5l8 5.3V20"/><path d="M2.5 20h19M9.2 20v-5.6h5.6V20"/></svg>',
+  save: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>',
+  load: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14"/></svg>',
 };
+const starBtn = ({ attr, pressed, label, cls = 'star' }) => `<button class="${cls}" type="button" ${attr} aria-pressed="${pressed}" aria-label="${esc(label)}">${STAR_SVG}</button>`;
+const repStar = (rep) => starBtn({ attr: `data-fav-rep="${rep.id}"`, pressed: isFav(rep), label: `Favorite ${rep.name}` });
+const builderStar = (b) => starBtn({ attr: `data-fav-b="${b.id}"`, pressed: b.fav, label: `Favorite ${builderName(b)}` });
 
-function selectDistrict(code, { county = null, zoom = true, via = null, fromHash = false } = {}) {
+// edits waiting on a debounce; anything that re-renders the drawer or leaves the page saves them first
+const pendingEdits = new Set();
+function flushEdits() {
+  for (const fn of [...pendingEdits]) fn();
+  pendingEdits.clear();
+}
+
+function selectDistrict(code, { county = null, zoom = true, via = null, fromHash = false, builder = null, note = false } = {}) {
   S.fromDirectory = S.panel === 'directory' || (S.fromDirectory && S.panel === 'district');
   S.sel = code;
   S.selState = null;
@@ -575,6 +670,20 @@ function selectDistrict(code, { county = null, zoom = true, via = null, fromHash
   clearLabels();
   if (zoom && map) map.flyToBounds(T[code].bounds, { maxRel: 7, pad: 0.07 });
   if (county && map) setTimeout(() => { if (S.sel === code) map.pingCounty(county); }, reduceMotion ? 0 : 780);
+  if (builder) reveal(drawerBody.querySelector(`.bd[data-b="${builder}"]`));
+  else if (note) reveal($('.nb-notes', drawerBody));
+}
+// scroll something in the drawer to the middle and flash it (a builder or the notes picked from a list)
+function reveal(el) {
+  if (!el) return;
+  const box = drawerBody.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const top = drawerBody.scrollTop + (r.top - box.top) - Math.max(56, (box.height - r.height) / 2);
+  drawerBody.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? 'auto' : 'smooth' });
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1900);
 }
 function selectState(postal, { fromHash = false } = {}) {
   S.fromDirectory = S.panel === 'directory' || (S.fromDirectory && S.panel !== 'directory');
@@ -590,31 +699,51 @@ function selectState(postal, { fromHash = false } = {}) {
   clearLabels();
   map?.flyToBounds(stateBounds(postal), { maxRel: 6, pad: 0.06 });
 }
-function openDirectory({ keepCamera = false, fromHash = false } = {}) {
+function openDirectory({ keepCamera = false, fromHash = false, tab = S.dirTab } = {}) {
   S.sel = null;
   S.selState = null;
   S.fromDirectory = false;
+  S.dirTab = tab;
   map?.setSelected(null);
   map?.setHighlighted([]);
   map?.showState(null);
   refreshFocus();
   renderDirectory();
   openPanel('directory');
-  if (!fromHash) setHash('managers');
+  if (!fromHash) setHash(tab === 'favorites' ? 'favorites' : 'managers');
   clearLabels();
   if (!keepCamera) map?.fitAll();
-  if (finePointer) requestAnimationFrame(() => $('.dir-filter', drawerBody)?.focus({ preventScroll: true }));
+  if (finePointer && tab === 'all') requestAnimationFrame(() => $('.dir-filter', drawerBody)?.focus({ preventScroll: true }));
 }
-$('#directoryBtn').addEventListener('click', () => (S.panel === 'directory' ? closePanel() : openDirectory()));
+$('#directoryBtn').addEventListener('click', () => (S.panel === 'directory' && S.dirTab === 'all' ? closePanel() : openDirectory({ tab: 'all', keepCamera: S.panel === 'directory' })));
+$('#favBtn').addEventListener('click', () => (S.panel === 'directory' && S.dirTab === 'favorites' ? closePanel() : openDirectory({ tab: 'favorites', keepCamera: S.panel === 'directory' })));
 
-function rowHTML({ code, rep, main, sub, side }) {
-  return `<button class="row" type="button" data-t="${code}" style="--c:${toneOf(code)}"><span class="nb-face">${face(rep, code)}</span><span class="row-main"><b>${esc(main)}</b><span>${esc(sub)}</span></span><span class="row-side">${side}</span></button>`;
+// a list row: the main button opens the district; a call button and a star can sit beside it
+function rowHTML({ code, rep, main, sub, side = '', star = true, call = false, marks = '', builder = null }) {
+  const phone = builder ? builder.phone : rep?.phone;
+  const tel = call && phone ? (builder ? telLink(phone) : telHref(phone)) : '';
+  const who = builder ? builderName(builder) : rep?.name;
+  return `<div class="row" data-t="${code}"${builder ? ` data-b="${builder.id}"` : ''} style="--c:${toneOf(code)}">`
+    + `<button class="row-go" type="button"><span class="nb-face${builder ? ' bd-face' : ''}">${builder ? ICON.building : face(rep, code)}</span><span class="row-main"><b><span class="row-name">${esc(main)}</span>${marks}</b>${Array.isArray(sub) ? `<span class="row-sub">${sub.filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</span>` : `<span>${esc(sub)}</span>`}</span>${side ? `<span class="row-side">${side}</span>` : ''}</button>`
+    + `${tel ? `<a class="row-call" href="${tel}" aria-label="Call ${esc(who)}">${ICON.phone}</a>` : ''}`
+    + `${star && builder ? builderStar(builder) : star && rep ? repStar(rep) : ''}</div>`;
+}
+// a small note mark on managers you have written about or added builders for
+function noteMark(rep) {
+  if (!rep) return '';
+  const n = NB.rep(rep.id).note.trim();
+  const nb = buildersOf(rep).length;
+  if (!n && !nb) return '';
+  const what = [n ? 'notes' : '', nb ? `${nb} ${nb === 1 ? 'builder' : 'builders'}` : ''].filter(Boolean).join(' and ');
+  return `<i class="row-mark" title="Has your ${what}">${ICON.note}<span class="vh">, has your ${what}</span></i>`;
 }
 function stateLinks(code) {
   return T[code].states.map(([p, n]) => `<button class="st-link" type="button" data-st="${p}">${esc(stateName(p))}</button>`).join('');
 }
 
-function renderDistrict(code, { via, county } = {}) {
+function renderDistrict(code, { via, county, keepScroll = false } = {}) {
+  flushEdits();
+  const scroll = drawerBody.scrollTop;
   const t = T[code];
   const tone = toneOf(code);
   if (code === 'OPEN') {
@@ -652,7 +781,8 @@ function renderDistrict(code, { via, county } = {}) {
         <div class="d-photo">${face(rep, code)}</div>
         <div><h2 class="d-name">${esc(rep.name)}</h2><div class="d-role">${esc(titleOf(rep))}</div></div>
       </div>
-      <div class="d-meta"><span class="tag" style="--c:${tone}">District ${code}</span><span>${esc(div.name)}</span></div>
+      <div class="d-meta"><span class="tag" style="--c:${tone}">District ${code}</span><span>${esc(div.name)}</span>
+        ${starBtn({ attr: `data-fav-rep="${rep.id}"`, pressed: isFav(rep), label: `Favorite ${rep.name}`, cls: 'fav-toggle' }).replace('</button>', '<span>Favorite</span></button>')}</div>
     </div>
     ${viaHTML}
     <div class="d-contact">
@@ -664,6 +794,8 @@ function renderDistrict(code, { via, county } = {}) {
         <a class="act" href="${esc(rep.page)}" target="_blank" rel="noopener">${ICON.out}Nucor page</a>
       </div>
     </div>
+    ${notesHTML(rep)}
+    ${buildersHTML(rep)}
     <div class="d-facts">
       <div class="d-fact"><b>${fmt(t.counties)}</b><span>${t.counties === 1 ? 'county' : 'counties'}</span></div>
       <div class="d-fact"><b>${states.length}</b><span>${states.length === 1 ? 'state' : 'states'}</span></div>
@@ -678,10 +810,191 @@ function renderDistrict(code, { via, county } = {}) {
     </section>
     ${nbs ? `<section class="d-section"><h3>Bordering districts</h3><div class="neighbors">${nbs}</div></section>` : ''}
     <p class="d-source">From Nucor's contact page for district ${code}, retrieved ${esc(prettyDate(ROSTER.retrieved))}. <a href="${esc(rep.page)}" target="_blank" rel="noopener">Open the page</a></p>`;
-  drawerBody.scrollTop = 0;
   setDrawerTitle(rep.name, code);
+  drawerBody.scrollTop = keepScroll ? scroll : 0;
+  if (keepScroll) drawer.classList.toggle('scrolled', drawerBody.scrollTop > 64);
   wireDrawer(code, rep);
+  wireNotes(code, rep);
+  wireBuilders(code, rep);
   if (county) markCounty(county, false);
+}
+
+// ------------------------------------------------------------------------------------------------
+// notebook on the manager card: your notes, then the builders in the district
+// ------------------------------------------------------------------------------------------------
+function notesHTML(rep) {
+  const mine = NB.rep(rep.id);
+  const warn = NB.persisted ? '' : '<p class="nb-warn">This browser is not keeping notes after it closes. Before you close it, save a copy with your notes from the Managers list.</p>';
+  return `<section class="d-section nb-notes">
+      <div class="nb-head"><h3><label for="repNote">Your notes</label></h3><span class="nb-status" aria-live="polite">${esc(editedText(mine.noteAt && mine.note ? mine.noteAt : 0))}</span></div>
+      <textarea id="repNote" class="nb-note" rows="2" placeholder="Major territories, key accounts, follow-ups…">${esc(mine.note)}</textarea>
+      ${mine.note ? '' : '<p class="nb-hint">Saved in this browser as you type.</p>'}${warn}
+    </section>`;
+}
+function growArea(ta) {
+  ta.style.height = 'auto';
+  ta.style.height = `${Math.min(ta.scrollHeight + 2, 460)}px`;
+}
+function wireNotes(code, rep) {
+  const ta = $('#repNote', drawerBody);
+  if (!ta) return;
+  const status = $('.nb-status', drawerBody);
+  growArea(ta);
+  let timer = 0;
+  let fade = 0;
+  const save = () => {
+    clearTimeout(timer);
+    timer = 0;
+    pendingEdits.delete(save);
+    if (!NB.setNote(rep.id, ta.value, repMeta(rep))) return;
+    status.textContent = NB.persisted ? 'Saved' : 'Not saved in this browser';
+    clearTimeout(fade);
+    fade = setTimeout(() => { if (status.isConnected) status.textContent = editedText(ta.value ? NB.rep(rep.id).noteAt : 0); }, 2400);
+  };
+  ta.addEventListener('input', () => {
+    growArea(ta);
+    clearTimeout(timer);
+    timer = setTimeout(save, 450);
+    pendingEdits.add(save);
+  });
+  ta.addEventListener('blur', () => { if (pendingEdits.has(save)) save(); });
+}
+
+function builderCardHTML(b) {
+  const sub = [b.city, b.contact].filter((s) => s.trim()).map((s) => `<span>${esc(s)}</span>`).join('');
+  const tel = b.phone.trim() ? telLink(b.phone) : '';
+  const links = `${tel ? `<a class="bd-link tel" href="${tel}">${ICON.phone}<span>${esc(b.phone)}</span></a>` : ''}${b.email.trim() ? `<a class="bd-link" href="mailto:${esc(b.email.trim())}">${ICON.mail}<span>${esc(b.email)}</span></a>` : ''}`;
+  return `<article class="bd" data-b="${b.id}">
+      <button class="bd-open" type="button"><span class="vh">Edit </span><b>${esc(builderName(b))}</b>${sub ? `<span class="bd-sub">${sub}</span>` : ''}${b.note.trim() ? `<span class="bd-note">${esc(b.note.trim())}</span>` : ''}</button>
+      ${links ? `<div class="bd-links">${links}</div>` : ''}
+      ${builderStar(b)}
+    </article>`;
+}
+function builderFormHTML(b) {
+  const v = (f) => esc(b?.[f] ?? '');
+  return `<form class="bd-form"${b ? ` data-b="${b.id}"` : ''} novalidate>
+      <label class="bd-field wide"><span>Builder</span><input name="name" type="text" value="${v('name')}" placeholder="Company name" autocomplete="off"></label>
+      <label class="bd-field"><span>City</span><input name="city" type="text" value="${v('city')}" placeholder="City, state" autocomplete="off"></label>
+      <label class="bd-field"><span>Contact</span><input name="contact" type="text" value="${v('contact')}" placeholder="Who you talk to" autocomplete="off"></label>
+      <label class="bd-field"><span>Phone</span><input name="phone" type="tel" value="${v('phone')}" placeholder="555.555.0100" autocomplete="off"></label>
+      <label class="bd-field"><span>Email</span><input name="email" type="email" value="${v('email')}" placeholder="name@company.com" autocomplete="off" spellcheck="false"></label>
+      <label class="bd-field wide"><span>Notes</span><textarea name="note" rows="3" placeholder="Projects, pricing, next steps…">${v('note')}</textarea></label>
+      <div class="bd-foot">${b ? `<button class="bd-del" type="button">Delete builder</button>` : '<span></span>'}<button class="bd-done" type="submit">Done</button></div>
+    </form>`;
+}
+function buildersHTML(rep) {
+  const list = buildersOf(rep);
+  return `<section class="d-section nb-builders">
+      <div class="nb-head"><h3>Builders${list.length ? `<small>${list.length}</small>` : ''}</h3><button class="nb-add" type="button">${ICON.plus}Add builder</button></div>
+      <div class="bd-list">${list.map(builderCardHTML).join('')}</div>
+      ${list.length ? '' : `<p class="nb-empty">Keep the builders ${esc(firstName(rep))} works with here, with their contacts and your notes on each.</p>`}
+    </section>`;
+}
+function wireBuilders(code, rep) {
+  const sec = $('.nb-builders', drawerBody);
+  if (!sec) return;
+  const listEl = $('.bd-list', sec);
+  // one editor at a time: { id (null until a new builder has content), form, timer }
+  let ed = null;
+  const values = (form) => Object.fromEntries(['name', 'city', 'contact', 'phone', 'email', 'note'].map((f) => [f, form.elements[f].value]));
+  const empty = (v) => !Object.values(v).some((x) => x.trim());
+  function save() {
+    if (!ed) return;
+    clearTimeout(ed.timer);
+    ed.timer = 0;
+    pendingEdits.delete(save);
+    const v = values(ed.form);
+    if (!ed.id) {
+      if (empty(v)) return;
+      ed.id = NB.addBuilder(code, v, { rep: rep.id, repName: rep.name });
+      ed.form.dataset.b = ed.id;
+    } else NB.updateBuilder(ed.id, v);
+  }
+  function relist(focusId = null) {
+    if (ed) return;
+    const list = buildersOf(rep);
+    listEl.innerHTML = list.map(builderCardHTML).join('');
+    $('.nb-head h3', sec).innerHTML = `Builders${list.length ? `<small>${list.length}</small>` : ''}`;
+    let hint = $('.nb-empty', sec);
+    if (list.length) hint?.remove();
+    else if (!hint) {
+      hint = document.createElement('p');
+      hint.className = 'nb-empty';
+      hint.textContent = `Keep the builders ${firstName(rep)} works with here, with their contacts and your notes on each.`;
+      sec.appendChild(hint);
+    }
+    if (focusId) $(`.bd[data-b="${focusId}"] .bd-open`, listEl)?.focus({ preventScroll: true });
+  }
+  function close({ focus = true } = {}) {
+    if (!ed) return;
+    save();
+    const { id, form } = ed;
+    ed = null;
+    // a builder emptied of everything is removed
+    if (id && empty(values(form))) NB.deleteBuilder(id);
+    const kept = id && NB.builder(id);
+    relist(focus && kept ? id : null);
+    if (focus && !kept) $('.nb-add', sec).focus({ preventScroll: true });
+  }
+  function open(b) {
+    if (ed) close({ focus: false });
+    const holder = b ? $(`.bd[data-b="${b.id}"]`, listEl) : null;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = builderFormHTML(b);
+    const form = tmp.firstElementChild;
+    if (holder) holder.replaceWith(form); else listEl.prepend(form);
+    $('.nb-empty', sec)?.remove();
+    ed = { id: b?.id || null, form, timer: 0 };
+    growArea(form.elements.note);
+    form.addEventListener('input', (e) => {
+      if (e.target.name === 'note') growArea(e.target);
+      clearTimeout(ed.timer);
+      ed.timer = setTimeout(save, 400);
+      pendingEdits.add(save);
+    });
+    form.addEventListener('submit', (e) => { e.preventDefault(); close(); });
+    form.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
+    form.addEventListener('focusout', (e) => { if (!form.contains(e.relatedTarget) && pendingEdits.has(save)) save(); });
+    $('.bd-del', form)?.addEventListener('click', () => {
+      const id = ed.id;
+      const name = form.elements.name.value.trim() || 'Builder';
+      clearTimeout(ed.timer);
+      pendingEdits.delete(save);
+      ed = null;
+      NB.deleteBuilder(id);
+      relist();
+      $('.nb-add', sec).focus({ preventScroll: true });
+      toast(`${name} deleted`, { action: 'Undo', run: () => { NB.restoreBuilder(id); refreshPanel(); } });
+    });
+    ensureVisible(form);
+    // a new builder starts at its name; an existing one at the end of its notes (on a phone, no
+    // keyboard until you tap a field)
+    if (!b) form.elements.name.focus({ preventScroll: true });
+    else if (finePointer) {
+      const ta = form.elements.note;
+      ta.focus({ preventScroll: true });
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    }
+  }
+  $('.nb-add', sec).addEventListener('click', () => open(null));
+  listEl.addEventListener('click', (e) => {
+    const go = e.target.closest('.bd-open');
+    if (go) open(NB.builder(go.closest('.bd').dataset.b));
+  });
+  // favorites and outside changes redraw the list, except while a builder is open for editing
+  sec.relist = relist;
+  sec.editing = () => !!ed;
+}
+// scroll the drawer just enough to show an element below its top bar
+function ensureVisible(el) {
+  const box = drawerBody.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const top = box.top + 58;
+  const bottom = box.bottom - 14;
+  let dy = 0;
+  if (r.top < top) dy = r.top - top;
+  else if (r.bottom > bottom) dy = Math.min(r.bottom - bottom, r.top - top);
+  if (dy) drawerBody.scrollBy({ top: dy, behavior: reduceMotion ? 'auto' : 'smooth' });
 }
 function markCounty(f, scroll = true) {
   for (const b of $$('.counties button.on', drawerBody)) b.classList.remove('on');
@@ -691,7 +1004,9 @@ function markCounty(f, scroll = true) {
   if (scroll) btn.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
 }
 
-function renderState(postal) {
+function renderState(postal, { keepScroll = false } = {}) {
+  flushEdits();
+  const scroll = drawerBody.scrollTop;
   const st = DATA.states[postal];
   const rows = districtsInState(postal);
   const total = rows.reduce((s, r) => s + r.n, 0);
@@ -703,84 +1018,154 @@ function renderState(postal) {
     if (code === 'OPEN') return `<li>${rowHTML({ code, rep: null, main: 'Open territory', sub: 'City of Norfolk', side })}</li>`;
     const others = T[code].states.filter(([p]) => p !== postal).map(([p]) => stateName(p));
     const also = others.length ? `also ${others.length > 3 ? `${others.slice(0, 2).join(', ')} and ${others.length - 2} more` : listText(others)}` : `${stateName(postal)} only`;
-    return `<li>${rowHTML({ code, rep, main: rep.name, sub: `${code}, ${also}`, side })}</li>`;
+    return `<li>${rowHTML({ code, rep, main: rep.name, sub: `${code}, ${also}`, side, marks: noteMark(rep) })}</li>`;
   }).join('');
   const lead = postal === 'DC'
     ? 'One manager covers Washington, D.C.'
     : `${reps === 1 ? 'One manager covers' : `${reps} managers cover`} ${rows.some((r) => r.code === 'OPEN') ? `its ${fmt(total)} ${unit}, with one open territory` : `all ${fmt(total)} ${unit}`}.`;
   drawerBody.innerHTML = `<div class="dir-head"><h2>${esc(st.name)}</h2><p>${esc(lead)}</p></div>
     <div class="dir-group"><ul class="dir-list">${items}</ul></div>`;
-  drawerBody.scrollTop = 0;
   setDrawerTitle(st.name, `${reps} ${reps === 1 ? 'manager' : 'managers'}`);
+  drawerBody.scrollTop = keepScroll ? scroll : 0;
   wireDrawer();
 }
 
-function renderDirectory() {
-  const groups = DIV_ORDER.map((d) => {
-    const codes = REAL.filter((c) => T[c].division === d).sort((a, b) => lastName(repOf(a)).localeCompare(lastName(repOf(b))));
-    const items = codes.map((code) => {
-      const rep = repOf(code);
-      const hay = norm(`${rep.name} ${code} ${T[code].states.map(([p]) => `${stateName(p)} ${DATA.states[p].name} ${p}`).join(' ')}`);
-      return `<li data-hay="${esc(hay)}">${rowHTML({ code, rep, main: rep.name, sub: `${code}, ${regionText(code, 3)}`, side: `<span class="ph">${esc(rep.phone)}</span>` })}</li>`;
+function renderDirectory({ keepScroll = false } = {}) {
+  flushEdits();
+  const scroll = drawerBody.scrollTop;
+  const favs = favReps();
+  const favB = favBuilders();
+  const nFav = favs.length + favB.length;
+  const onFav = S.dirTab === 'favorites';
+  const tabs = `<div class="dir-tabs" role="tablist" aria-label="Show">
+      <button type="button" role="tab" data-tab="all" aria-selected="${!onFav}">All managers<small>${REAL.length}</small></button>
+      <button type="button" role="tab" data-tab="favorites" aria-selected="${onFav}">${ICON.star}Favorites${nFav ? `<small>${nFav}</small>` : ''}</button>
+    </div>`;
+  let body;
+  if (onFav) {
+    const managerRows = favs.map((rep) => {
+      const code = rep.territories[0];
+      return `<li>${rowHTML({ code, rep, main: rep.name, sub: [rep.phone, `${code}, ${regionText(code, 2)}`], call: true, marks: noteMark(rep) })}</li>`;
     }).join('');
-    return `<div class="dir-group" data-d="${d}"><h3 style="--c:${DIV_HEX[d]}"><i></i>${esc(DATA.divisions[d].name)}<small>${codes.length}</small></h3><ul class="dir-list">${items}</ul></div>`;
-  }).join('');
-  drawerBody.innerHTML = `<div class="dir-head"><h2>Sales managers</h2>
-      <p>All ${REAL.length} districts, by division.${map ? ' Point at a name to find it on the map.' : ''}</p>
-      <input class="dir-filter" type="search" placeholder="Filter by name, state or district" aria-label="Filter managers"></div>
-    ${groups}<div class="dir-empty" hidden><p>No manager matches. Try a state name or a district code like S05E.</p><button class="dir-search" type="button">Search everything for <b></b></button></div>
+    const builderRows = favB.map((b) => {
+      const rep = repOf(b.code);
+      return `<li>${rowHTML({ code: b.code, rep, builder: b, main: builderName(b), sub: [b.phone.trim(), b.city.trim(), `${rep.name}'s district`], call: true })}</li>`;
+    }).join('');
+    body = nFav
+      ? `${favs.length ? `<div class="dir-group"><h3>Managers<small>${favs.length}</small></h3><ul class="dir-list">${managerRows}</ul></div>` : ''}
+         ${favB.length ? `<div class="dir-group"><h3>Builders<small>${favB.length}</small></h3><ul class="dir-list">${builderRows}</ul></div>` : ''}`
+      : `<div class="fav-empty"><span class="fav-empty-star">${STAR_SVG}</span><p><b>No favorites yet.</b> Tap the star on a manager or a builder to keep them here, one tap from a call.</p></div>`;
+  } else {
+    body = DIV_ORDER.map((d) => {
+      const codes = REAL.filter((c) => T[c].division === d).sort((a, b) => lastName(repOf(a)).localeCompare(lastName(repOf(b))));
+      const items = codes.map((code) => {
+        const rep = repOf(code);
+        // the filter also finds words in your notes and your builders
+        const mine = `${NB.rep(rep.id).note} ${buildersOf(rep).map((b) => `${b.name} ${b.city} ${b.contact}`).join(' ')}`;
+        const hay = norm(`${rep.name} ${code} ${T[code].states.map(([p]) => `${stateName(p)} ${DATA.states[p].name} ${p}`).join(' ')} ${mine}`);
+        return `<li data-hay="${esc(hay)}">${rowHTML({ code, rep, main: rep.name, sub: `${code}, ${regionText(code, 3)}`, side: `<span class="ph">${esc(rep.phone)}</span>`, marks: noteMark(rep) })}</li>`;
+      }).join('');
+      return `<div class="dir-group" data-d="${d}"><h3 style="--c:${DIV_HEX[d]}"><i></i>${esc(DATA.divisions[d].name)}<small>${codes.length}</small></h3><ul class="dir-list">${items}</ul></div>`;
+    }).join('') + '<div class="dir-empty" hidden><p>No manager matches. Try a state name or a district code like S05E.</p><button class="dir-search" type="button">Search everything for <b></b></button></div>';
+  }
+  const st = NB.stats();
+  const have = [
+    st.notes ? `${st.notes} ${st.notes === 1 ? 'manager' : 'managers'} with notes` : '',
+    st.builders ? `${st.builders} ${st.builders === 1 ? 'builder' : 'builders'}` : '',
+    st.favorites ? `${st.favorites} ${st.favorites === 1 ? 'favorite' : 'favorites'}` : '',
+  ].filter(Boolean);
+  const kept = NB.persisted
+    ? `${have.length ? `${listText(have)}, saved` : 'Notes, builders and favorites are saved'} in this browser on this computer.`
+    : `This browser is not keeping ${have.length ? listText(have) : 'notes'} after it closes. Save a copy before you close it.`;
+  drawerBody.innerHTML = `<div class="dir-head"><h2>${onFav ? 'Favorites' : 'Sales managers'}</h2>
+      <p>${onFav ? 'The managers and builders you starred.' : `All ${REAL.length} districts, by division.${map ? ' Point at a name to find it on the map.' : ''}`}</p>
+      ${tabs}
+      ${onFav ? '' : '<input class="dir-filter" type="search" placeholder="Filter by name, state, district or your notes" aria-label="Filter managers">'}</div>
+    ${body}
     <section class="d-section dir-export">
       <h3>Spreadsheets</h3>
-      <p>For Excel or Google Sheets, from the same Nucor data as this map.</p>
-      <div class="d-actions two">
+      <p>For Excel or Google Sheets, from the same Nucor data as this map, with your notes.</p>
+      <div class="d-actions">
         <button class="act" type="button" data-act="csv-managers">${ICON.sheet}All managers</button>
         <button class="act" type="button" data-act="csv-counties">${ICON.sheet}Every county</button>
+        <button class="act" type="button" data-act="csv-builders">${ICON.sheet}Your builders</button>
       </div>
+    </section>
+    <section class="d-section dir-export dir-notes">
+      <h3>Your notes</h3>
+      <p>${esc(kept)} A copy of this map saved with them inside is your backup, and opens on any computer.</p>
+      <div class="d-actions two">
+        <button class="act" type="button" data-act="save-copy">${ICON.save}Save a copy with notes</button>
+        <button class="act" type="button" data-act="load-notes">${ICON.load}Load notes from a copy</button>
+      </div>
+      <input class="vh" type="file" accept=".html,.htm,.json,text/html,application/json" data-act="load-file" tabindex="-1" aria-hidden="true">
     </section>`;
-  drawerBody.scrollTop = 0;
-  setDrawerTitle('Sales managers', `${REAL.length} districts`);
+  setDrawerTitle(onFav ? 'Favorites' : 'Sales managers', onFav ? (nFav ? `${nFav}` : '') : `${REAL.length} districts`);
+  drawerBody.scrollTop = keepScroll ? scroll : 0;
+  for (const b of $$('.dir-tabs button', drawerBody)) {
+    b.addEventListener('click', () => {
+      if (b.dataset.tab === S.dirTab) return;
+      S.dirTab = b.dataset.tab;
+      renderDirectory();
+      openPanel('directory');
+      setHash(S.dirTab === 'favorites' ? 'favorites' : 'managers');
+      $(`.dir-tabs [data-tab="${S.dirTab}"]`, drawerBody)?.focus({ preventScroll: true });
+    });
+  }
   $('[data-act="csv-managers"]', drawerBody).addEventListener('click', () => { downloadCSV('nucor-sales-managers.csv', managersTable()); toast('Manager list saved'); });
   $('[data-act="csv-counties"]', drawerBody).addEventListener('click', () => { downloadCSV('nucor-counties-by-manager.csv', countiesTable()); toast('County list saved'); });
+  $('[data-act="csv-builders"]', drawerBody).addEventListener('click', () => {
+    if (!NB.allBuilders().length) { toast('No builders yet. Add them on a manager’s card.'); return; }
+    downloadCSV('your-builders.csv', buildersTable());
+    toast('Builder list saved');
+  });
+  $('[data-act="save-copy"]', drawerBody).addEventListener('click', saveCopyWithNotes);
+  const fileIn = $('[data-act="load-file"]', drawerBody);
+  $('[data-act="load-notes"]', drawerBody).addEventListener('click', () => fileIn.click());
+  fileIn.addEventListener('change', () => { if (fileIn.files[0]) loadNotesFile(fileIn.files[0]); fileIn.value = ''; });
   const filter = $('.dir-filter', drawerBody);
-  filter.addEventListener('input', () => {
-    const q = norm(filter.value);
-    const toks = q.split(' ').filter(Boolean);
-    let shown = 0;
-    for (const g of $$('.dir-group', drawerBody)) {
-      let n = 0;
-      for (const li of $$('li', g)) {
-        const words = li.dataset.hay.split(' ');
-        const ok = !toks.length || toks.every((tk) => words.some((w) => w.startsWith(tk)));
-        li.hidden = !ok;
-        if (ok) n++;
+  if (filter) {
+    filter.addEventListener('input', () => {
+      const q = norm(filter.value);
+      const toks = q.split(' ').filter(Boolean);
+      let shown = 0;
+      for (const g of $$('.dir-group', drawerBody)) {
+        let n = 0;
+        for (const li of $$('li', g)) {
+          const words = li.dataset.hay.split(' ');
+          const ok = !toks.length || toks.every((tk) => words.some((w) => w.startsWith(tk)));
+          li.hidden = !ok;
+          if (ok) n++;
+        }
+        g.hidden = n === 0;
+        shown += n;
       }
-      g.hidden = n === 0;
-      shown += n;
-    }
-    const empty = $('.dir-empty', drawerBody);
-    empty.hidden = shown > 0;
-    $('.dir-search b', empty).textContent = `“${filter.value.trim()}”`;
-  });
-  // a city, county or ZIP code is not a manager: hand the text to the full search
-  $('.dir-search', drawerBody).addEventListener('click', () => { const q = filter.value.trim(); openPalette(q); });
-  filter.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      const first = $$('.dir-list li', drawerBody).find((li) => !li.hidden && !li.closest('.dir-group').hidden);
-      if (first) first.querySelector('.row')?.click();
-      else if (filter.value.trim()) openPalette(filter.value.trim());
-    }
-  });
+      const empty = $('.dir-empty', drawerBody);
+      empty.hidden = shown > 0;
+      $('.dir-search b', empty).textContent = `“${filter.value.trim()}”`;
+    });
+    // a city, county or ZIP code is not a manager: hand the text to the full search
+    $('.dir-search', drawerBody).addEventListener('click', () => { const q = filter.value.trim(); openPalette(q); });
+    filter.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const first = $$('.dir-list li', drawerBody).find((li) => !li.hidden && !li.closest('.dir-group').hidden);
+        if (first) first.querySelector('.row-go')?.click();
+        else if (filter.value.trim()) openPalette(filter.value.trim());
+      }
+    });
+  }
   wireDrawer();
 }
 
 function wireDrawer(code, rep) {
   for (const b of $$('.row[data-t], .nb[data-t]', drawerBody)) {
     const t = b.dataset.t;
+    const go = b.classList.contains('row') ? $('.row-go', b) : b;
     b.addEventListener('pointerenter', () => setHover(t));
     b.addEventListener('pointerleave', () => setHover(null));
-    b.addEventListener('focus', () => setHover(t));
-    b.addEventListener('blur', () => setHover(null));
-    b.addEventListener('click', () => selectDistrict(t, { zoom: true }));
+    go.addEventListener('focus', () => setHover(t));
+    go.addEventListener('blur', () => setHover(null));
+    go.addEventListener('click', () => selectDistrict(t, { zoom: true, builder: b.dataset.b || null }));
   }
   for (const b of $$('.st-link', drawerBody)) b.addEventListener('click', () => selectState(b.dataset.st));
   if (!rep) return;
@@ -830,19 +1215,80 @@ function wireDrawer(code, rep) {
   }
 }
 
+// stars: one handler for every star in the drawer --------------------------------------------------
+drawerBody.addEventListener('click', (e) => {
+  const rs = e.target.closest('[data-fav-rep]');
+  if (rs) { toggleRepFav(rs.dataset.favRep, rs); return; }
+  const bs = e.target.closest('[data-fav-b]');
+  if (bs) toggleBuilderFav(bs.dataset.favB, bs);
+});
+// keyboard users keep their place when a row leaves the Favorites list
+function refocusAfter(btn, sel) {
+  if (!(S.panel === 'directory' && S.dirTab === 'favorites')) return;
+  const all = $$(sel, drawerBody);
+  const i = Math.max(0, all.indexOf(btn));
+  renderDirectory({ keepScroll: true });
+  const next = $$(sel, drawerBody);
+  (next[Math.min(i, next.length - 1)] || $('.dir-tabs [data-tab="favorites"]', drawerBody))?.focus({ preventScroll: true });
+}
+function toggleRepFav(id, btn = null) {
+  const rep = repById[id];
+  if (!rep) return;
+  const on = !isFav(rep);
+  NB.setRepFav(id, on, repMeta(rep));
+  for (const b of $$(`[data-fav-rep="${id}"]`, drawerBody)) b.setAttribute('aria-pressed', String(on));
+  toast(on ? `${rep.name} added to favorites` : `${rep.name} removed from favorites`, on ? null : { action: 'Undo', run: () => { NB.setRepFav(id, true, repMeta(rep)); refreshPanel(); } });
+  if (btn) refocusAfter(btn, '.star');
+  else if (S.panel === 'directory') renderDirectory({ keepScroll: true });
+}
+function toggleBuilderFav(id, btn = null) {
+  const b = NB.builder(id);
+  if (!b) return;
+  const on = !b.fav;
+  NB.setBuilderFav(id, on);
+  for (const x of $$(`[data-fav-b="${id}"]`, drawerBody)) x.setAttribute('aria-pressed', String(on));
+  toast(on ? `${builderName(b)} added to favorites` : `${builderName(b)} removed from favorites`, on ? null : { action: 'Undo', run: () => { NB.setBuilderFav(id, true); refreshPanel(); } });
+  const sec = $('.nb-builders', drawerBody);
+  if (sec && !sec.editing()) {
+    sec.relist();
+    $(`[data-fav-b="${id}"]`, sec)?.focus({ preventScroll: true });
+  }
+  if (btn) refocusAfter(btn, '.star');
+}
+// redraw whatever the drawer shows after notes changed somewhere else (another tab, an import, undo),
+// unless you are typing in it
+function refreshPanel() {
+  const a = document.activeElement;
+  if (a && drawerBody.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName)) return;
+  if ($('.nb-builders', drawerBody)?.editing?.()) return;
+  if (S.panel === 'district' && S.sel) renderDistrict(S.sel, { keepScroll: true });
+  else if (S.panel === 'state' && S.selState) renderState(S.selState, { keepScroll: true });
+  else if (S.panel === 'directory') renderDirectory({ keepScroll: true });
+}
+NB.onChange((kind) => {
+  paintFavs();
+  if (kind === 'external') refreshPanel();
+});
+window.addEventListener('storage', (e) => { if (e.key === NB_KEY) NB.syncFromStorage(); });
+window.addEventListener('pagehide', flushEdits);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushEdits(); });
+
 function prettyDate(iso) {
   const d = new Date(`${iso}T12:00:00`);
   return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 }
 // spreadsheets ---------------------------------------------------------------------------------
+const yes = (v) => (v ? 'Yes' : '');
 function managersTable() {
-  const rows = [['District', 'Manager', 'Title', 'Phone', 'Email', 'Division', 'States', 'Counties', 'Square miles', 'Nucor page']];
+  const rows = [['District', 'Manager', 'Title', 'Phone', 'Email', 'Division', 'States', 'Counties', 'Square miles', 'Nucor page', 'Favorite', 'Builders', 'Your notes']];
   for (const d of DIV_ORDER) {
     for (const code of REAL.filter((c) => T[c].division === d).sort()) {
       const rep = repOf(code);
       const t = T[code];
+      const mine = NB.rep(rep.id);
       rows.push([code, rep.name, titleOf(rep), rep.phone, rep.email, DATA.divisions[d].name,
-        t.states.map(([p]) => stateName(p)).join('; '), t.counties, t.areaSqMi, rep.page]);
+        t.states.map(([p]) => stateName(p)).join('; '), t.counties, t.areaSqMi, rep.page,
+        yes(mine.fav), buildersOf(rep).length || '', mine.note.trim()]);
     }
   }
   return rows;
@@ -858,17 +1304,30 @@ function countiesTable() {
   }
   return rows;
 }
-function downloadCSV(name, rows) {
-  const cell = (v) => { const x = String(v ?? ''); return /[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
-  const text = `\ufeff${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
-  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+function buildersTable() {
+  const rows = [['Builder', 'City', 'Contact', 'Phone', 'Email', 'Your notes', 'Favorite', 'District', 'Manager', 'Manager phone']];
+  const list = NB.allBuilders().slice().sort((a, b) => a.code.localeCompare(b.code) || builderName(a).localeCompare(builderName(b)));
+  for (const b of list) {
+    // a district that is no longer on Nucor's list keeps the manager it was saved with
+    const rep = repOf(b.code);
+    rows.push([builderName(b), b.city.trim(), b.contact.trim(), b.phone.trim(), b.email.trim(), b.note.trim(), yes(b.fav), b.code, rep ? rep.name : b.repName, rep ? rep.phone : '']);
+  }
+  return rows;
+}
+function downloadBlob(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function downloadCSV(name, rows) {
+  flushEdits();
+  const cell = (v) => { const x = String(v ?? ''); return /[",\r\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+  const text = `﻿${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
+  downloadBlob(new Blob([text], { type: 'text/csv;charset=utf-8' }), name);
 }
 function downloadVCard(rep, code) {
   const [first, ...rest] = rep.name.split(' ');
@@ -879,14 +1338,47 @@ function downloadVCard(rep, code) {
     `TEL;TYPE=WORK,VOICE:${rep.phone}`, `EMAIL;TYPE=WORK:${rep.email}`,
     `NOTE:District ${code}: ${regionText(code, 8)}`, `URL:${rep.page}`, 'END:VCARD',
   ];
-  const blob = new Blob([lines.join('\r\n')], { type: 'text/vcard' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `${rep.name}.vcf`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  downloadBlob(new Blob([lines.join('\r\n')], { type: 'text/vcard' }), `${rep.name}.vcf`);
+}
+
+// a copy of the whole map with your notes inside ---------------------------------------------------
+const OWN_HEAD = new Set(['atlas-fonts', 'atlas-css']);
+const OWN_SCRIPTS = new Set(['map-data', 'place-data', 'rep-data', 'notes-data', 'atlas-app']);
+function saveCopyWithNotes() {
+  flushEdits();
+  const root = PRISTINE.cloneNode(true);
+  // only what the atlas itself shipped with: browser extensions sometimes add their own tags
+  for (const el of [...root.querySelector('head').children]) {
+    const keep = el.tagName === 'META' || el.tagName === 'TITLE' || (el.tagName === 'LINK' && el.getAttribute('rel') === 'icon') || (el.tagName === 'STYLE' && OWN_HEAD.has(el.id));
+    if (!keep) el.remove();
+  }
+  const body = root.querySelector('body');
+  for (const el of [...body.children]) if (!(el.id === 'app' || (el.tagName === 'SCRIPT' && OWN_SCRIPTS.has(el.id)))) el.remove();
+  for (const a of [...root.attributes]) if (a.name !== 'lang') root.removeAttribute(a.name);
+  for (const a of [...body.attributes]) body.removeAttribute(a.name);
+  // "<" escaped so nothing in a note can close the script tag
+  root.querySelector('#notes-data').textContent = JSON.stringify(NB.snapshot()).replace(/</g, '\\u003c');
+  const html = `<!DOCTYPE html>\n${root.outerHTML}\n`;
+  const d = new Date();
+  const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), `Nucor-Sales-District-Atlas-with-notes-${stamp}.html`);
+  toast('Copy saved with your notes');
+}
+async function loadNotesFile(file) {
+  let raw = null;
+  try {
+    const text = await file.text();
+    const m = text.match(/<script[^>]*\bid=["']?notes-data["']?[^>]*>([\s\S]*?)<\/script>/i);
+    raw = JSON.parse(m ? m[1] : text);
+  } catch { raw = null; }
+  if (!raw || typeof raw !== 'object' || (!raw.reps && !raw.builders)) {
+    toast('No notes found in that file. Pick a copy saved with notes.');
+    return;
+  }
+  const n = NB.importData(raw);
+  if (!n.reps && !n.builders) { toast('Everything in that copy is already here'); return; }
+  const parts = [n.reps ? `${n.reps} ${n.reps === 1 ? 'manager' : 'managers'}` : '', n.builders ? `${n.builders} ${n.builders === 1 ? 'builder' : 'builders'}` : ''].filter(Boolean);
+  toast(`Loaded notes for ${listText(parts)}`);
 }
 async function copyText(text) {
   try {
@@ -906,12 +1398,16 @@ async function copyText(text) {
 // ------------------------------------------------------------------------------------------------
 function buildCrew() {
   const crew = $('#crew');
-  crew.innerHTML = DIV_ORDER.map((d) => {
+  const faceBtn = (c, fav) => {
+    const r = repOf(c);
+    return `<button class="crew-face${fav ? ' fav' : ''}" type="button" data-t="${c}" aria-label="${esc(`${r.name}, district ${c}${fav ? ', favorite' : ''}`)}">${face(r, c)}</button>`;
+  };
+  // on a phone the strip starts with your favorites (on wider screens they wear a gold ring instead)
+  const favs = favReps().map((r) => r.territories[0]);
+  const favGroup = favs.length ? `<div class="crew-group crew-favs"><span class="crew-label">Favorites</span><span class="crew-faces">${favs.map((c) => faceBtn(c, true)).join('')}</span></div>` : '';
+  crew.innerHTML = favGroup + DIV_ORDER.map((d) => {
     const codes = REAL.filter((c) => T[c].division === d).sort((a, b) => T[a].anchor[0] - T[b].anchor[0]);
-    return `<div class="crew-group" style="--dc:${DIV_HEX[d]}"><span class="crew-label">${DIV_SHORT[d]}</span><span class="crew-faces">${codes.map((c) => {
-      const r = repOf(c);
-      return `<button class="crew-face" type="button" data-t="${c}" aria-label="${esc(`${r.name}, district ${c}`)}">${face(r, c)}</button>`;
-    }).join('')}</span></div>`;
+    return `<div class="crew-group" style="--dc:${DIV_HEX[d]}"><span class="crew-label">${DIV_SHORT[d]}</span><span class="crew-faces">${codes.map((c) => faceBtn(c, isFav(repOf(c)))).join('')}</span></div>`;
   }).join('');
   for (const b of $$('.crew-face', crew)) {
     const code = b.dataset.t;
@@ -994,6 +1490,24 @@ function zipItems(lo, hi, max) {
   }
   return out;
 }
+// the stretch of a note around the first word you searched for
+function snippet(text, toks, len = 84) {
+  const flat = String(text).replace(/\s+/g, ' ').trim();
+  const re = /\S+/g;
+  let at = 0;
+  for (let m = re.exec(flat); m; m = re.exec(flat)) {
+    if (norm(m[0]).split(' ').some((w) => toks.some((t) => w.startsWith(t)))) { at = m.index; break; }
+  }
+  // up to about 28 characters of what comes before, starting on a word
+  let start = Math.max(0, at - 28);
+  if (start > 0) {
+    const sp = flat.indexOf(' ', start);
+    start = sp !== -1 && sp < at ? sp + 1 : at;
+  }
+  let out = flat.slice(start, start + len);
+  if (start + len < flat.length) out = `${out.replace(/\s+\S*$/, '')}…`;
+  return `${start > 0 ? '…' : ''}${out}`;
+}
 function search(q) {
   const qn = norm(q);
   const toks = qn.split(' ').filter(Boolean);
@@ -1009,6 +1523,28 @@ function search(q) {
     const s = scoreWords(it.words, toks);
     if (!s) continue;
     res.push({ it, score: s * 10 - it.rank + (norm(it.label).startsWith(qn) ? 4 : 0) });
+  }
+  // your builders, and the words in your notes
+  for (const b of NB.allBuilders()) {
+    const rep = repOf(b.code);
+    if (!rep) continue;
+    const s = scoreWords(norm(`${b.name} ${b.city} ${b.contact}`).split(' '), toks);
+    if (s) {
+      res.push({
+        it: { kind: 'builder', label: builderName(b), sub: `${b.city.trim() ? `${b.city.trim()}, ` : ''}${rep.name}'s district`, code: b.code, rep, builder: b.id, fav: b.fav },
+        score: s * 10 - 0.5 + (norm(b.name).startsWith(qn) ? 4 : 0) + (b.fav ? 1 : 0),
+      });
+    }
+    if (b.note.trim()) {
+      const n = scoreWords(norm(b.note).split(' '), toks);
+      if (n) res.push({ it: { kind: 'note', label: snippet(b.note, toks), sub: `Your note on ${builderName(b)}, ${rep.name}'s district`, code: b.code, rep, builder: b.id }, score: n * 10 - 6 });
+    }
+  }
+  for (const rep of ROSTER.reps) {
+    const note = NB.rep(rep.id).note;
+    if (!note.trim()) continue;
+    const n = scoreWords(norm(note).split(' '), toks);
+    if (n) res.push({ it: { kind: 'note', label: snippet(note, toks), sub: `Your note on ${rep.name}, ${rep.territories[0]}`, code: rep.territories[0], rep }, score: n * 10 - 5 });
   }
   // cities, optionally narrowed by a trailing state code ("rock hill sc")
   const { cities } = places();
@@ -1037,7 +1573,7 @@ function search(q) {
   const per = {};
   for (const r of res) {
     per[r.it.kind] = (per[r.it.kind] || 0) + 1;
-    if (per[r.it.kind] > (r.it.kind === 'rep' || r.it.kind === 'city' ? 6 : 4)) continue;
+    if (per[r.it.kind] > (r.it.kind === 'rep' || r.it.kind === 'city' || r.it.kind === 'builder' ? 6 : r.it.kind === 'note' ? 3 : 4)) continue;
     out.push(r.it);
     if (out.length >= 12) break;
   }
@@ -1052,8 +1588,14 @@ let pIdx = 0;
 let pTab = 'managers';
 function browseItems(tab) {
   if (tab === 'managers') {
-    return REAL.map((c) => repOf(c)).sort((a, b) => lastName(a).localeCompare(lastName(b)))
+    const all = REAL.map((c) => repOf(c)).sort((a, b) => lastName(a).localeCompare(lastName(b)))
       .map((r) => ({ kind: 'rep', label: r.name, sub: `${r.territories[0]}, ${regionText(r.territories[0], 3)}`, code: r.territories[0], rep: r, right: r.phone }));
+    // your favorites first, then everyone
+    const favs = [
+      ...favReps().map((r) => ({ kind: 'rep', label: r.name, sub: `${r.territories[0]}, ${regionText(r.territories[0], 3)}`, code: r.territories[0], rep: r, right: r.phone, fav: true, group: 'Favorites' })),
+      ...favBuilders().map((b) => ({ kind: 'builder', label: builderName(b), sub: `${b.city.trim() ? `${b.city.trim()}, ` : ''}${repOf(b.code).name}'s district`, code: b.code, rep: repOf(b.code), builder: b.id, right: b.phone.trim(), fav: true, group: 'Favorites' })),
+    ];
+    return favs.length ? [...favs, ...all.map((it) => ({ ...it, group: 'All managers' }))] : all;
   }
   if (tab === 'districts') {
     return DIV_ORDER.flatMap((d) => REAL.filter((c) => T[c].division === d).sort().map((c) => ({ kind: 'district', label: `District ${c}`, sub: `${repOf(c).name}, ${regionText(c, 3)}`, code: c, rep: repOf(c), group: DATA.divisions[d].name })));
@@ -1084,7 +1626,7 @@ function renderPalette() {
   pItems = browsing ? browseItems(pTab) : search(q);
   pIdx = Math.max(0, Math.min(pIdx, pItems.length - 1));
   if (!pItems.length) {
-    pList.innerHTML = `<li class="pl-empty">Nothing matches “${esc(q.trim())}”. Try a city, a ZIP code, a county, a state, a manager’s name or a district code like S05E.</li>`;
+    pList.innerHTML = `<li class="pl-empty">Nothing matches “${esc(q.trim())}”. Try a city, a ZIP code, a county, a state, a manager’s name, a district code like S05E, or a word from your notes.</li>`;
     pInput.removeAttribute('aria-activedescendant');
     previewItem(null);
     return;
@@ -1098,12 +1640,15 @@ function renderPalette() {
     else if (it.kind === 'state') icon = `<span class="pl-icon">${it.postal}</span>`;
     else if (it.kind === 'zip') icon = '<span class="pl-icon">ZIP</span>';
     else if (it.kind === 'city') icon = `<span class="pl-icon">${CITY_ICON}</span>`;
+    else if (it.kind === 'builder') icon = `<span class="pl-icon pl-builder" style="--c:${toneOf(it.code)}">${ICON.building}</span>`;
+    else if (it.kind === 'note') icon = `<span class="pl-icon">${ICON.note}</span>`;
     else icon = `<span class="pl-icon">${PIN_ICON}</span>`;
     let right = '';
     if (it.kind === 'state') right = `<span class="pl-count">${it.right ?? repsInState(it.postal).length}<small>${(it.right ?? repsInState(it.postal).length) === '1' ? 'manager' : 'managers'}</small></span>`;
-    else if (it.kind === 'rep' && it.right) right = `<span class="pl-phone">${esc(it.right)}</span>`;
+    else if ((it.kind === 'rep' || it.kind === 'builder') && it.right) right = `<span class="pl-phone">${esc(it.right)}</span>`;
     else if (it.code) right = `<span class="tag" style="--c:${toneOf(it.code)}">${it.code === 'OPEN' ? 'Open' : it.code}</span>`;
-    return `${head}<li role="option" id="pl-${i}" aria-selected="${i === pIdx}" data-i="${i}">${icon}<span class="pl-main"><b>${browsing ? esc(it.label) : highlight(it.label, q)}</b><span>${esc(it.sub)}</span></span>${right}</li>`;
+    const star = it.fav ? `<i class="pl-star" title="Favorite">${STAR_SVG}</i>` : '';
+    return `${head}<li role="option" id="pl-${i}" aria-selected="${i === pIdx}" data-i="${i}"${it.kind === 'note' ? ' class="pl-note"' : ''}>${icon}<span class="pl-main"><b>${browsing ? esc(it.label) : highlight(it.label, q)}${star}</b><span>${esc(it.sub)}</span></span>${right}</li>`;
   }).join('');
   pInput.setAttribute('aria-activedescendant', `pl-${pIdx}`);
   previewItem(pItems[pIdx]);
@@ -1160,6 +1705,8 @@ function choose(it) {
     selectDistrict(it.code, { county: it.county, via: `${it.label} is in ${it.county.properties.n}.${split}` });
   }
   else if (it.kind === 'county') selectDistrict(it.code, { county: it.county, via: `${countyLabel(it.county)} is in district ${it.code}.` });
+  else if (it.kind === 'builder') selectDistrict(it.code, { builder: it.builder });
+  else if (it.kind === 'note') selectDistrict(it.code, { builder: it.builder || null, note: !it.builder });
   else selectDistrict(it.code);
 }
 for (const b of $$('button', pTabs)) {
@@ -1203,8 +1750,9 @@ $('#searchTrigger').addEventListener('click', () => openPalette());
 document.addEventListener('keydown', (e) => {
   // keys a focused control already handled (Escape in the search box, arrows in a list) stop here
   if (e.defaultPrevented) return;
-  const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
-  const emptyFilter = typing && document.activeElement !== pInput && !document.activeElement.value;
+  const ae = document.activeElement;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ae?.tagName) || !!ae?.isContentEditable;
+  const emptyFilter = typing && ae !== pInput && ae.type === 'search' && !ae.value;
   if ((e.key === '/' && (!typing || emptyFilter)) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) {
     e.preventDefault();
     if (palette.hidden) openPalette(); else closePalette();
@@ -1228,12 +1776,20 @@ $('#zoomOut').addEventListener('click', () => map?.zoomBy(1 / 1.6));
 $('#zoomReset').addEventListener('click', () => { if (S.panel) closePanel(); else map?.fitAll(); });
 
 const toastEl = $('#toast');
+const toastMsg = $('#toastMsg');
+const toastAct = $('#toastAct');
 let toastTimer = 0;
-function toast(msg) {
-  toastEl.textContent = msg;
+function hideToast() { toastEl.classList.remove('on', 'has-act'); toastAct.onclick = null; }
+// opt: { action: 'Undo', run } adds a button and keeps the message up longer
+function toast(msg, opt = null) {
+  toastMsg.textContent = msg;
+  toastAct.hidden = !opt?.action;
+  toastAct.textContent = opt?.action || '';
+  toastAct.onclick = opt?.action ? () => { hideToast(); opt.run(); } : null;
+  toastEl.classList.toggle('has-act', !!opt?.action);
   toastEl.classList.add('on');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('on'), 1900);
+  toastTimer = setTimeout(hideToast, opt?.action ? 6000 : 2000);
 }
 function setHash(h) {
   const url = h ? `#${h}` : location.pathname + location.search;
@@ -1242,7 +1798,8 @@ function setHash(h) {
 function routeFromHash() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (!h) return false;
-  if (h === 'managers') { openDirectory({ fromHash: true }); return true; }
+  if (h === 'managers') { openDirectory({ fromHash: true, tab: 'all' }); return true; }
+  if (h === 'favorites') { openDirectory({ fromHash: true, tab: 'favorites' }); return true; }
   if (T[h.toUpperCase()]) { selectDistrict(h.toUpperCase(), { fromHash: true }); return true; }
   const m = h.match(/^state-([a-z]{2})$/i);
   if (m && DATA.states[m[1].toUpperCase()]) { selectState(m[1].toUpperCase(), { fromHash: true }); return true; }
@@ -1263,7 +1820,7 @@ window.addEventListener('resize', () => {
 });
 
 // handle for automated checks
-window.__atlas = { map, selectDistrict, selectState, openDirectory, setView, T, pins, S, playIntro: () => playIntro() };
+window.__atlas = { map, selectDistrict, selectState, openDirectory, setView, T, pins, S, NB, playIntro: () => playIntro() };
 
 // ------------------------------------------------------------------------------------------------
 // boot
@@ -1271,7 +1828,12 @@ window.__atlas = { map, selectDistrict, selectState, openDirectory, setView, T, 
 $('#lede').textContent = `${REAL.length} sales districts. Find who covers any county, city or ZIP code.`;
 buildCrew();
 paintTones();
+paintFavs();
 applyInsets();
+if (NB.loaded.reps || NB.loaded.builders) {
+  const parts = [NB.loaded.reps ? `${NB.loaded.reps} ${NB.loaded.reps === 1 ? 'manager' : 'managers'}` : '', NB.loaded.builders ? `${NB.loaded.builders} ${NB.loaded.builders === 1 ? 'builder' : 'builders'}` : ''].filter(Boolean);
+  setTimeout(() => toast(`Loaded notes for ${listText(parts)} from this copy`), 900);
+}
 if (map) { map.resize(); map.jumpToFit(); }
 // opening sequence: a heat front sweeps west to east, plates rise behind it and the
 // manager pins land just after the front passes their district

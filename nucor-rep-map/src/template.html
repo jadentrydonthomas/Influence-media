@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#0A1020">
 <title>Sales District Atlas — Nucor Building Systems</title>
 <link rel="icon" href="__BADGE__">
-<style>/*__FONTS__*/</style>
-<style>/*__CSS__*/</style>
+<style id="atlas-fonts">/*__FONTS__*/</style>
+<style id="atlas-css">/*__CSS__*/</style>
 </head>
 <body>
 <div class="app" id="app" data-view="districts">
@@ -25,9 +25,13 @@
       <span class="long">Search reps, states, counties, ZIP codes</span><span class="short">Search name, city or ZIP</span>
       <kbd>/</kbd>
     </button>
-    <button class="tool-btn" id="directoryBtn" type="button" aria-controls="drawer">
+    <button class="tool-btn" id="directoryBtn" type="button" aria-controls="drawer" aria-label="Managers" title="Managers">
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="7" r="3"/><path d="M2.5 16c.6-2.8 2.4-4.2 4.5-4.2s3.9 1.4 4.5 4.2"/><path d="M12.5 5.2h5M12.5 8.6h5M13.8 12h3.7"/></svg>
       <span>Managers</span>
+    </button>
+    <button class="tool-btn" id="favBtn" type="button" aria-controls="drawer" aria-pressed="false" aria-label="Favorites" title="Favorites">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.29 5.85 6.27.37-4.85 3.99 1.58 6.07L12 16.5l-5.29 3.38 1.58-6.07-4.85-3.99 6.27-.37z"/></svg>
+      <span>Favorites</span><b class="tool-count" id="favCount" hidden></b>
     </button>
     <div class="seg" role="radiogroup" aria-label="Color the map by">
       <button type="button" role="radio" aria-checked="true" data-view="districts">Districts</button>
@@ -86,11 +90,12 @@
     </div>
   </div>
 
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"><span class="toast-msg" id="toastMsg"></span><button class="toast-act" id="toastAct" type="button" hidden></button></div>
 </div>
 <script type="application/octet-stream" id="map-data">__MAP_DATA__</script>
 <script type="application/octet-stream" id="place-data">__PLACE_DATA__</script>
 <script type="application/json" id="rep-data">__REP_DATA__</script>
-<script>/*__APP__*/</script>
+<script type="application/json" id="notes-data">{}</script>
+<script id="atlas-app">/*__APP__*/</script>
 </body>
 </html>
