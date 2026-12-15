@@ -1,0 +1,23 @@
+{
+  "name": "nucor-rep-map",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Sales District Atlas for Nucor Building Systems: a 3D map of every sales district with rep photos, contact details and county, city and ZIP lookup.",
+  "type": "module",
+  "scripts": {
+    "data": "node scripts/prepare-data.mjs && node scripts/prepare-places.mjs",
+    "build": "node scripts/prepare-data.mjs && node scripts/prepare-places.mjs && node scripts/build.mjs",
+    "build:html": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "d3-geo": "^3.1.1",
+    "earcut": "^3.2.4",
+    "esbuild": "^0.24.0",
+    "fflate": "^0.8.4",
+    "polylabel": "^2.0.1",
+    "three": "^0.187.0",
+    "topojson-client": "^3.1.0",
+    "us-atlas": "^3.0.1",
+    "zipcodes": "^8.0.0"
+  }
+}

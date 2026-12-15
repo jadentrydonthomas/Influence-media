@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A1020">
+<title>Sales District Atlas — Nucor Building Systems</title>
+<link rel="icon" href="__BADGE__">
+<style>/*__FONTS__*/</style>
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<div class="app" id="app" data-view="districts">
+  <header class="masthead">
+    <img class="badge" src="__BADGE__" alt="Nucor Building Systems" width="92" height="48">
+    <div class="title-block">
+      <h1 class="title">Sales District Atlas</h1>
+      <p class="lede" id="lede">Find who covers any county, city or ZIP code.</p>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <button class="search-trigger" id="searchTrigger" type="button" aria-haspopup="dialog" aria-controls="palette">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4.5 4.5"/></svg>
+      <span class="long">Search reps, states, counties, ZIP codes</span><span class="short">Search name, city or ZIP</span>
+      <kbd>/</kbd>
+    </button>
+    <button class="tool-btn" id="directoryBtn" type="button" aria-controls="drawer">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="7" r="3"/><path d="M2.5 16c.6-2.8 2.4-4.2 4.5-4.2s3.9 1.4 4.5 4.2"/><path d="M12.5 5.2h5M12.5 8.6h5M13.8 12h3.7"/></svg>
+      <span>Managers</span>
+    </button>
+    <div class="seg" role="radiogroup" aria-label="Color the map by">
+      <button type="button" role="radio" aria-checked="true" data-view="districts">Districts</button>
+      <button type="button" role="radio" aria-checked="false" data-view="divisions">Divisions</button>
+    </div>
+  </div>
+
+  <main class="stage" id="stage" aria-label="3D map of sales districts">
+    <canvas id="map" aria-hidden="true"></canvas>
+    <div class="labels" id="labels" aria-hidden="true"></div>
+    <div class="pins" id="pins"></div>
+    <div class="legend" id="legend" hidden></div>
+    <div class="map-hint" id="mapHint">Drag to move. Scroll or pinch to zoom. Right-drag to tilt.</div>
+    <div class="zoom-ctl">
+      <button type="button" id="zoomIn" aria-label="Zoom in"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>
+      <button type="button" id="zoomOut" aria-label="Zoom out"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12"/></svg></button>
+      <button type="button" id="zoomReset" aria-label="Show the whole country"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5"/></svg></button>
+    </div>
+    <div class="nogl" id="nogl" hidden>
+      <b>This browser can't draw the 3D map.</b>
+      <span>Search and the Managers list still work. Open the file in a current version of Chrome, Edge or Safari for the map.</span>
+    </div>
+  </main>
+
+  <div class="hovercard" id="hovercard" aria-hidden="true"></div>
+
+  <aside class="drawer" id="drawer" aria-label="Details" aria-hidden="true">
+    <div class="drawer-top">
+      <button class="drawer-back" id="drawerBack" type="button" hidden>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4l-6 6 6 6"/></svg><span>All managers</span>
+      </button>
+      <span class="drawer-title" id="drawerTitle" aria-hidden="true"></span>
+      <button class="drawer-close" id="drawerClose" type="button" aria-label="Close">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <nav class="crew" id="crew" aria-label="District sales managers by division"></nav>
+
+  <div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Search" hidden>
+    <div class="palette-box">
+      <div class="palette-input">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4.5 4.5"/></svg>
+        <input id="paletteInput" type="text" autocomplete="off" spellcheck="false" placeholder="Try “Rock Hill”, “29730”, “Ohio”, “Ewart” or “S05E”" aria-controls="paletteList" aria-autocomplete="list">
+        <kbd>esc</kbd>
+      </div>
+      <div class="palette-tabs" id="paletteTabs" role="tablist" aria-label="Browse">
+        <button type="button" role="tab" data-tab="managers" aria-selected="true">Managers</button>
+        <button type="button" role="tab" data-tab="districts" aria-selected="false">Districts</button>
+        <button type="button" role="tab" data-tab="states" aria-selected="false">States</button>
+      </div>
+      <ul class="palette-list" id="paletteList" role="listbox"></ul>
+      <div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> preview on the map</span><span><kbd>↵</kbd> open</span><span><kbd>tab</kbd> switch list</span></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+<script type="application/octet-stream" id="map-data">__MAP_DATA__</script>
+<script type="application/octet-stream" id="place-data">__PLACE_DATA__</script>
+<script type="application/json" id="rep-data">__REP_DATA__</script>
+<script>/*__APP__*/</script>
+</body>
+</html>

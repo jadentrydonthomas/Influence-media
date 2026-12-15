@@ -1,0 +1,528 @@
+{
+ "about": "Official roster from each district contact page on nucorbuildingsystems.com (find-a-rep), retrieved 2026-12-15. One rep per district. title is null where the page names no title. photo is null where the page shows its \"Photo Coming Soon\" placeholder.",
+ "source": "https://www.nucorbuildingsystems.com/find-a-rep/usa/",
+ "retrieved": "2026-12-15",
+ "open": {
+  "note": "Nucor's find-a-rep map marks the City of Norfolk, Virginia as an open territory and links it to the general contact page. The S02B contact page (Chad Hearn) lists \"Norfolk Co\" among its Virginia counties.",
+  "url": "https://www.nucorbuildingsystems.com/contact/",
+  "seeAlso": "S02B"
+ },
+ "reps": [
+  {
+   "id": "chad-coble",
+   "name": "Chad Coble",
+   "title": "District Sales Manager",
+   "phone": "803.260.3570",
+   "email": "chad.coble@nucor.com",
+   "photo": "chad-coble.webp",
+   "territories": [
+    "S01A"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-s01a/"
+  },
+  {
+   "id": "chad-hearn",
+   "name": "Chad Hearn",
+   "title": "District Sales Manager",
+   "phone": "252.822.3406",
+   "email": "chad.hearn@nucor.com",
+   "photo": "chad-hearn.webp",
+   "territories": [
+    "S02B"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-s02b/"
+  },
+  {
+   "id": "rob-simpson",
+   "name": "Rob Simpson",
+   "title": "District Sales Manager",
+   "phone": "423.956.4155",
+   "email": "rob.simpson@nucor.com",
+   "photo": "rob-simpson.webp",
+   "territories": [
+    "S03C"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-s03c/"
+  },
+  {
+   "id": "jason-ewart",
+   "name": "Jason Ewart",
+   "title": "District Sales Manager",
+   "phone": "717.521.8439",
+   "email": "jason.ewart@nucor.com",
+   "photo": "jason-ewart.webp",
+   "territories": [
+    "S05E"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-s05e/"
+  },
+  {
+   "id": "sean-castleberry",
+   "name": "Sean Castleberry",
+   "title": "District Sales Manager",
+   "phone": "931.302.7326",
+   "email": "sean.castleberry@nucor.com",
+   "photo": "sean-castleberry.webp",
+   "territories": [
+    "S06F"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-s06f/"
+  },
+  {
+   "id": "joe-oktavec",
+   "name": "Joe Oktavec",
+   "title": "District Sales Manager",
+   "phone": "678.463.9043",
+   "email": "joe.oktavec@nucor.com",
+   "photo": "joe-oktavec.webp",
+   "territories": [
+    "S07G"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-s07g/"
+  },
+  {
+   "id": "josh-schaeffer",
+   "name": "Josh Schaeffer",
+   "title": "District Sales Manager",
+   "phone": "803.974.1635",
+   "email": "joshua.schaeffer@nucor.com",
+   "photo": null,
+   "territories": [
+    "S08H"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-s08h/"
+  },
+  {
+   "id": "jared-harper",
+   "name": "Jared Harper",
+   "title": "District Sales Manager",
+   "phone": "321.961.4251",
+   "email": "jared.harper@nucor.com",
+   "photo": "jared-harper.webp",
+   "territories": [
+    "S09J"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-s09j/"
+  },
+  {
+   "id": "jimmy-crawford",
+   "name": "Jimmy Crawford",
+   "title": "District Sales Manager",
+   "phone": "256.508.6870",
+   "email": "jimmy.crawford@nucor.com",
+   "photo": "jimmy-crawford.webp",
+   "territories": [
+    "S10K"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-s10k/"
+  },
+  {
+   "id": "jeff-white",
+   "name": "Jeff White",
+   "title": "District Sales Manager",
+   "phone": "229.225.7983",
+   "email": "jeff.white@nucor.com",
+   "photo": "jeff-white.webp",
+   "territories": [
+    "S12M"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-s12m/"
+  },
+  {
+   "id": "david-hales",
+   "name": "David Hales",
+   "title": "District Sales Manager",
+   "phone": "865.603.0067",
+   "email": "david.hales@nucor.com",
+   "photo": "david-hales.webp",
+   "territories": [
+    "S14R"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-s14r/"
+  },
+  {
+   "id": "bruce-mccardle",
+   "name": "Bruce McCardle",
+   "title": "District Sales Manager",
+   "phone": "845.346.6077",
+   "email": "bruce.mccardle@nucor.com",
+   "photo": "bruce-mccardle.webp",
+   "territories": [
+    "S15S"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-s15s/"
+  },
+  {
+   "id": "dan-brower",
+   "name": "Dan Brower",
+   "title": null,
+   "phone": "469.410.1984",
+   "email": "dan.brower@nucor.com",
+   "photo": "dan-brower.webp",
+   "territories": [
+    "T01A"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-t01a/"
+  },
+  {
+   "id": "ryan-dorety",
+   "name": "Ryan Dorety",
+   "title": "District Sales Manager",
+   "phone": "469.652.1099",
+   "email": "ryan.dorety@nucor.com",
+   "photo": null,
+   "territories": [
+    "T02B"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-t02b/"
+  },
+  {
+   "id": "jimanti-wells",
+   "name": "Jimanti Wells",
+   "title": "District Sales Manager",
+   "phone": "469.410.1897",
+   "email": "jimanti.wells@nucor.com",
+   "photo": "jimanti-wells.webp",
+   "territories": [
+    "T03C"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-t03c/"
+  },
+  {
+   "id": "dylan-gardner",
+   "name": "Dylan Gardner",
+   "title": "District Sales Manager",
+   "phone": "469.652.9657",
+   "email": "dylan.gardner@nucor.com",
+   "photo": "dylan-gardner.webp",
+   "territories": [
+    "T07G"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-t07g/"
+  },
+  {
+   "id": "matt-bilberry",
+   "name": "Matt Bilberry",
+   "title": "District Sales Manager",
+   "phone": "435.303.8905",
+   "email": "matt.bilberry@nucor.com",
+   "photo": "matt-bilberry.webp",
+   "territories": [
+    "T08H"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-t08h/"
+  },
+  {
+   "id": "john-parker",
+   "name": "John Parker",
+   "title": "District Sales Manager",
+   "phone": "469.410.0637",
+   "email": "john.parker@nucor.com",
+   "photo": "john-parker.webp",
+   "territories": [
+    "T10K"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-t10k/"
+  },
+  {
+   "id": "amy-burton",
+   "name": "Amy Burton",
+   "title": "Sales Representative",
+   "phone": "972.551.5694",
+   "email": "amy.burton@nucor.com",
+   "photo": null,
+   "territories": [
+    "T12M"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-t12m/"
+  },
+  {
+   "id": "wade-eanes",
+   "name": "Wade Eanes",
+   "title": "District Sales Manager",
+   "phone": "501.351.0018",
+   "email": "wade.eanes@nucor.com",
+   "photo": "wade-eanes.webp",
+   "territories": [
+    "T15S"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-t15s/"
+  },
+  {
+   "id": "scott-mollett",
+   "name": "Scott Mollett",
+   "title": null,
+   "phone": "972.489.8861",
+   "email": "scott.mollett@nucor.com",
+   "photo": "scott-mollett.webp",
+   "territories": [
+    "TF"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-tf/"
+  },
+  {
+   "id": "spencer-miller",
+   "name": "Spencer Miller",
+   "title": "District Sales Manager",
+   "phone": "435.557.9119",
+   "email": "spencer.miller@nbsut.com",
+   "photo": null,
+   "territories": [
+    "U11L"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-u11l/"
+  },
+  {
+   "id": "dave-clavell",
+   "name": "Dave Clavell",
+   "title": "District Sales Manager",
+   "phone": "435.278.3447",
+   "email": "dave.clavell@nbsut.com",
+   "photo": "dave-clavell.webp",
+   "territories": [
+    "U12M"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-u12m/"
+  },
+  {
+   "id": "dan-stephens",
+   "name": "Dan Stephens",
+   "title": "District Sales Manager",
+   "phone": "435.515.2918",
+   "email": "dan.stephens@nbsut.com",
+   "photo": "dan-stephens.webp",
+   "territories": [
+    "U13N"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-u13n/"
+  },
+  {
+   "id": "james-vaneyk",
+   "name": "James VanEyk",
+   "title": "District Sales Manager",
+   "phone": "509.998.0925",
+   "email": "james.vaneyk@nucor.com",
+   "photo": "james-vaneyk.webp",
+   "territories": [
+    "U15R"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-u15r/"
+  },
+  {
+   "id": "matt-workman",
+   "name": "Matt Workman",
+   "title": "District Sales Manager",
+   "phone": "480.773.2789",
+   "email": "matt.workman@nbsut.com",
+   "photo": "matt-workman.webp",
+   "territories": [
+    "U16S"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-u16s/"
+  },
+  {
+   "id": "chris-wood",
+   "name": "Chris Wood",
+   "title": "District Sales Manager",
+   "phone": "435.994.4806",
+   "email": "chris.wood@nbsut.com",
+   "photo": "chris-wood.webp",
+   "territories": [
+    "U17G"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-u17g/"
+  },
+  {
+   "id": "cole-neville",
+   "name": "Cole Neville",
+   "title": "District Sales Manager",
+   "phone": "435.921.0236",
+   "email": "cole.neville@nbsut.com",
+   "photo": null,
+   "territories": [
+    "U18J"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-u18j/"
+  },
+  {
+   "id": "joe-mendoza",
+   "name": "Joe Mendoza",
+   "title": "District Sales Manager",
+   "phone": "206.459.1322",
+   "email": "joe.mendoza@nucor.com",
+   "photo": "joe-mendoza.webp",
+   "territories": [
+    "U20H"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-u20h/"
+  },
+  {
+   "id": "jay-nelson",
+   "name": "Jay Nelson",
+   "title": "District Sales Manager",
+   "phone": "831.706.1263",
+   "email": "jay.nelson@nucor.com",
+   "photo": "jay-nelson.webp",
+   "territories": [
+    "U21E"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-u21e/"
+  },
+  {
+   "id": "kyle-frick",
+   "name": "Kyle Frick",
+   "title": "District Sales Manager",
+   "phone": "260.276.5155",
+   "email": "kyle.frick@nucor.com",
+   "photo": "kyle-frick.webp",
+   "territories": [
+    "W02B"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-w02b/"
+  },
+  {
+   "id": "nick-goodwin",
+   "name": "Nick Goodwin",
+   "title": "District Sales Manager",
+   "phone": "260.515.0330",
+   "email": "nick.goodwin@nucor.com",
+   "photo": "nick-goodwin.webp",
+   "territories": [
+    "W04D"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-w04d/"
+  },
+  {
+   "id": "craig-waldron",
+   "name": "Craig Waldron",
+   "title": "District Sales Manager",
+   "phone": "260.402.5282",
+   "email": "craig.waldron@nucor.com",
+   "photo": "craig-waldron.webp",
+   "territories": [
+    "W05E"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-w05e/"
+  },
+  {
+   "id": "kevin-yoder",
+   "name": "Kevin Yoder",
+   "title": "District Sales Manager",
+   "phone": "260.337.0047",
+   "email": "kevin.yoder@nucor.com",
+   "photo": "kevin-yoder.webp",
+   "territories": [
+    "W06J"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-w06j/"
+  },
+  {
+   "id": "chris-hall",
+   "name": "Chris Hall",
+   "title": "District Sales Manager",
+   "phone": "616.914.5421",
+   "email": "chris.hall@nucor.com",
+   "photo": "chris-hall.webp",
+   "territories": [
+    "W07F"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-w07f/"
+  },
+  {
+   "id": "randy-jenkins",
+   "name": "Randy Jenkins",
+   "title": "District Sales Manager",
+   "phone": "419.564.4253",
+   "email": "randy.jenkins@nucor.com",
+   "photo": "randy-jenkins.webp",
+   "territories": [
+    "W08G"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-w08g/"
+  },
+  {
+   "id": "andy-albers",
+   "name": "Andy Albers",
+   "title": "District Sales Manager",
+   "phone": "260.235.9239",
+   "email": "andy.albers@nucor.com",
+   "photo": "andy-albers.webp",
+   "territories": [
+    "W09H"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-w09h/"
+  },
+  {
+   "id": "wyatt-phillips",
+   "name": "Wyatt Phillips",
+   "title": "District Sales Manager",
+   "phone": "585.557.6605",
+   "email": "wyatt.phillips@nucor.com",
+   "photo": "wyatt-phillips.webp",
+   "territories": [
+    "W12K"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-w12k/"
+  },
+  {
+   "id": "mark-kutchen",
+   "name": "Mark Kutchen",
+   "title": "District Sales Manager",
+   "phone": "515.567.0469",
+   "email": "mark.kutchen@nucor.com",
+   "photo": "mark-kutchen.webp",
+   "territories": [
+    "W15W"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-w15w/"
+  },
+  {
+   "id": "brad-przemielewski",
+   "name": "Brad Przemielewski",
+   "title": "District Sales Manager",
+   "phone": "260.235.1886",
+   "email": "brad.przemielewski@nucor.com",
+   "photo": "brad-przemielewski.webp",
+   "territories": [
+    "W17N"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-w17n/"
+  },
+  {
+   "id": "shawn-carr",
+   "name": "Shawn Carr",
+   "title": "District Sales Manager",
+   "phone": "260.235.1523",
+   "email": "shawn.carr@nucor.com",
+   "photo": "shawn-carr.webp",
+   "territories": [
+    "W18R"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-w18r/"
+  },
+  {
+   "id": "john-anderson",
+   "name": "John Anderson",
+   "title": "District Sales Manager",
+   "phone": "740.236.6006",
+   "email": "john.h.anderson@nucor.com",
+   "photo": "john-anderson.webp",
+   "territories": [
+    "W19S"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-w19s/"
+  },
+  {
+   "id": "eric-kellogg",
+   "name": "Eric Kellogg",
+   "title": "District Sales Manager",
+   "phone": "612.964.4247",
+   "email": "eric.kellogg@nucor.com",
+   "photo": "eric-kellogg.webp",
+   "territories": [
+    "W22V"
+   ],
+   "page": "https://www.nucorbuildingsystems.com/reps/your-local-contact-w22v/"
+  }
+ ]
+}
